@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#F6F4EF</color>
+    <color name="navy">#071B2E</color>
+    <style name="Theme.MeetNotes" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@color/navy</item>
+    </style>
+</resources>

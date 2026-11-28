@@ -1,0 +1,36 @@
+# ---- MeetNotes server settings ----------------------------------------------
+# install.sh copies this file to .env on the server. Everything works with the
+# defaults and nothing secret is needed. Nothing is sent to any third party.
+
+# Time zone used for dates in file names and minutes
+TZ=Europe/London
+
+# Safety net: days after processing before EVERYTHING about a meeting
+# (transcript, minutes, and the audio of a failed job) is deleted from the
+# server. The audio of a successful job is deleted as soon as it's processed,
+# and the Android app deletes the results as soon as it has downloaded them.
+RETENTION_DAYS=7
+
+# Seconds a recording shared to the web app waits before starting, so you can
+# add context or choose the language (0 = start straight away).
+SHARE_DELAY_SECONDS=0
+MAX_UPLOAD_MB=500
+
+# Optional extra lock: comma-separated Tailscale logins allowed to use the app
+# (e.g. you@gmail.com). Empty = any device on your own tailnet.
+ALLOWED_LOGINS=
+
+# ---- Transcription (on your server) ------------------------------------------
+WHISPER_MODEL=large-v3-turbo
+# 1 = fastest; 5 = slightly more accurate, slower
+WHISPER_BEAM_SIZE=1
+# 0 = use all CPU cores
+WHISPER_THREADS=0
+
+# ---- Minutes (on your server) -------------------------------------------------
+# qwen3:4b = faster; qwen3:8b = better minutes, roughly twice as slow
+OLLAMA_MODEL=qwen3:4b
+OLLAMA_NUM_CTX=16384
+# Transcripts longer than this are summarised in parts, then combined
+SINGLE_PASS_WORDS=6000
+CHUNK_WORDS=3000

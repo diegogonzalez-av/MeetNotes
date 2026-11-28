@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071B2E">
+<title>MeetNotes</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<style>
+  :root { --navy:#071B2E; --paper:#F6F4EF; --ink:#1d2733; --muted:#5f6b78; --line:#dcd8cf;
+          --gold:#85620A; --ok:#1f7a4d; --bad:#b3261e; --card:#fff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--paper); color:var(--ink); }
+  header { background:var(--navy); color:#fff; padding:14px 16px; display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:2; }
+  header h1 { font-size:18px; margin:0; flex:1; font-weight:600; }
+  header a { color:#fff; text-decoration:none; font-size:22px; line-height:1; }
+  main { max-width:760px; margin:0 auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  label { display:block; font-size:14px; color:var(--muted); margin:10px 0 4px; }
+  input[type=text], select { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  input[type=file] { width:100%; font:inherit; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .row > * { flex:1; }
+  .check { display:flex; gap:8px; align-items:center; margin-top:12px; color:var(--ink); font-size:15px; }
+  .check input { width:20px; height:20px; }
+  button, .btn { appearance:none; border:0; border-radius:8px; padding:10px 14px; font:inherit; font-weight:600; cursor:pointer;
+                 background:var(--navy); color:#fff; text-decoration:none; display:inline-block; text-align:center; }
+  button.secondary, .btn.secondary { background:#e9e5dc; color:var(--ink); }
+  button.danger { background:#f6e1df; color:var(--bad); }
+  button:disabled { opacity:.5; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+  .list { list-style:none; margin:0; padding:0; }
+  .list li { background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:10px; }
+  .list a { display:block; padding:12px 14px; color:inherit; text-decoration:none; }
+  .title { font-weight:600; }
+  .meta { color:var(--muted); font-size:14px; }
+  .badge { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:99px; margin-right:6px; vertical-align:1px; }
+  .b-queued { background:#efe7d2; color:var(--gold); } .b-processing { background:#dde8f5; color:#1b4f8a; }
+  .b-done { background:#dcefe4; color:var(--ok); } .b-failed { background:#f6e1df; color:var(--bad); }
+  .bar { height:6px; background:#e9e5dc; border-radius:99px; overflow:hidden; margin-top:10px; display:none; }
+  .bar > div { height:100%; width:0; background:var(--navy); transition:width .2s; }
+  .tabs { display:flex; gap:6px; margin:12px 0; }
+  .tabs button { background:#e9e5dc; color:var(--ink); }
+  .tabs button.on { background:var(--navy); color:#fff; }
+  .summary h2 { font-size:20px; margin:.2em 0 .6em; } .summary h3 { font-size:16px; margin:1.2em 0 .3em; }
+  .summary ul { padding-left:20px; margin:.3em 0; } .summary li { margin:.2em 0; }
+  .summary li.task { list-style:none; margin-left:-20px; display:flex; gap:8px; }
+  .summary .box { flex:0 0 14px; height:14px; border:2px solid var(--muted); border-radius:3px; margin-top:5px; }
+  pre.transcript { white-space:pre-wrap; word-wrap:break-word; font:14px/1.55 ui-monospace,Menlo,Consolas,monospace; margin:0; }
+  .note { font-size:14px; color:var(--muted); }
+  .error { color:var(--bad); white-space:pre-wrap; }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--navy); color:#fff; padding:10px 16px;
+           border-radius:8px; font-size:14px; display:none; z-index:5; max-width:90vw; }
+  .empty { text-align:center; color:var(--muted); padding:30px 10px; }
+</style>
+</head>
+<body>
+<header><a href="#/" id="back" hidden aria-label="Back">‹</a><h1>MeetNotes</h1></header>
+<main id="view"></main>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let CFG = { retention_days: 7, vapid_public_key: null };
+let timer = null;
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 3500); }
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch (_) {} throw new Error(m); }
+  return r.headers.get("content-type")?.includes("json") ? r.json() : r.text();
+}
+
+const fmtDur = (s) => { if (s == null) return ""; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h}h ${String(m).padStart(2, "0")}m` : m ? `${m} min` : `${s}s`; };
+const fmtDate = (ts) => new Date(ts * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const fmtDay = (ts) => new Date(ts * 1000).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+const LANG = { en: "English", es: "Español" };
+const STATUS = { queued: "Waiting", processing: "Working", done: "Ready", failed: "Failed" };
+
+function statusLine(j) {
+  if (j.status === "queued") return j.starts_in > 0 ? `Starts in ${j.starts_in}s` : "In the queue";
+  if (j.status === "processing") return esc(j.stage || "Working") + "…";
+  if (j.status === "done") return [fmtDur(j.duration), LANG[j.language], j.stage].filter(Boolean).join(" · ");
+  return "Failed";
+}
+
+function schedule(fn, active) { clearTimeout(timer); timer = setTimeout(fn, active ? 3000 : 30000); }
+
+// ---------------- home ----------------
+async function home() {
+  $("#back").hidden = true;
+  const v = $("#view");
+  if (!$("#upload", v)) {
+    v.innerHTML = `
+      <form class="card" id="upload">
+        <label for="file">Recording</label>
+        <input type="file" id="file" name="file" accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav" required>
+        <label for="context">Context (optional)</label>
+        <input type="text" id="context" name="context" maxlength="500" placeholder="e.g. Call with the architect about the extension">
+        <div class="row">
+          <div><label for="lang">Language</label>
+            <select id="lang" name="lang"><option value="auto">Detect automatically</option><option value="en">English</option><option value="es">Español</option></select></div>
+        </div>
+        <div class="actions"><button type="submit" id="send">Upload and process</button></div>
+        <div class="bar" id="bar"><div></div></div>
+      </form>
+      <div id="notif"></div>
+      <ul class="list" id="jobs"></ul>`;
+    $("#upload").addEventListener("submit", upload);
+    notifButton();
+  }
+  try {
+    const jobs = await api("/api/jobs");
+    const ul = $("#jobs");
+    if (!ul) return;
+    ul.innerHTML = jobs.length ? jobs.map((j) => `
+      <li><a href="#/m/${j.id}">
+        <div class="title"><span class="badge b-${j.status}">${STATUS[j.status]}</span>${esc(j.title || j.name)}</div>
+        <div class="meta">${fmtDate(j.received_at)} · ${statusLine(j)}</div>
+      </a></li>`).join("")
+      : `<li class="empty">No recordings yet. Share one from your recorder app, or upload it above.<br>
+         Everything is deleted from the server ${CFG.retention_days} days after processing.</li>`;
+    schedule(route, jobs.some((j) => j.status === "queued" || j.status === "processing"));
+  } catch (e) { toast(e.message); schedule(route, false); }
+}
+
+function upload(ev) {
+  ev.preventDefault();
+  const form = ev.target, bar = $("#bar"), send = $("#send");
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/upload");
+  xhr.upload.onprogress = (e) => { if (e.lengthComputable) $("div", bar).style.width = (100 * e.loaded / e.total) + "%"; };
+  xhr.onload = () => {
+    send.disabled = false; bar.style.display = "none";
+    let d = {}; try { d = JSON.parse(xhr.responseText); } catch (_) {}
+    if (xhr.status >= 200 && xhr.status < 300) { form.reset(); location.hash = `#/m/${d.id}`; }
+    else toast(d.detail || "Upload failed");
+  };
+  xhr.onerror = () => { send.disabled = false; bar.style.display = "none"; toast("Upload failed: is Tailscale connected?"); };
+  send.disabled = true; bar.style.display = "block"; $("div", bar).style.width = "0";
+  xhr.send(new FormData(form));
+}
+
+// ---------------- meeting ----------------
+async function meeting(id, tab) {
+  $("#back").hidden = false;
+  const v = $("#view");
+  let j;
+  try { j = await api(`/api/jobs/${id}`); }
+  catch (e) { v.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  const active = j.status === "queued" || j.status === "processing";
+  // Don't redraw while the user is typing in the edit form.
+  if (v.dataset.job === String(id) && v.dataset.status === j.status && j.status === "queued" && document.activeElement?.closest("#edit")) {
+    const c = $("#countdown"); if (c) c.textContent = statusLine(j);
+    return schedule(route, true);
+  }
+  v.dataset.job = id; v.dataset.status = j.status;
+  const expires = j.expires_at ? `<p class="note">Deleted from the server on ${fmtDay(j.expires_at)}. Download anything you want to keep.</p>` : "";
+  let body = "";
+
+  if (j.status === "queued") {
+    body = `
+      <p><span class="badge b-queued">Waiting</span><span id="countdown">${statusLine(j)}</span></p>
+      <form id="edit">
+        <label for="e-context">Context (optional)</label>
+        <input type="text" id="e-context" maxlength="500" value="${esc(j.context)}" placeholder="Who / what was it about?">
+        <label for="e-lang">Language</label>
+        <select id="e-lang">${["auto", "en", "es"].map((l) => `<option value="${l}" ${j.lang === l ? "selected" : ""}>${l === "auto" ? "Detect automatically" : LANG[l]}</option>`).join("")}</select>
+        <div class="actions"><button type="submit">Save and start now</button>
+        <button type="button" class="danger" id="del">Delete</button></div>
+      </form>`;
+  } else if (j.status === "processing") {
+    body = `<p><span class="badge b-processing">Working</span>${esc(j.stage)}…</p>
+      <p class="note">You can close the app. ${CFG.vapid_public_key ? "You'll get a notification when it's ready." : ""}</p>
+      ${j.has_transcript ? `<div class="actions"><a class="btn secondary" href="/api/jobs/${id}/download/transcript">Download transcript now</a></div>` : ""}`;
+  } else if (j.status === "failed") {
+    body = `<p><span class="badge b-failed">Failed</span></p><p class="error">${esc(j.error)}</p>${expires}
+      <div class="actions"><button id="retry">Retry</button><button class="danger" id="del">Delete</button></div>`;
+  } else {
+    tab = tab || "summary";
+    body = `
+      <p class="meta">${fmtDate(j.received_at)} · ${fmtDur(j.duration)} · ${LANG[j.language] || ""} · processed in ${fmtDur(j.took)}</p>
+      <div class="actions">
+        <a class="btn" href="/api/jobs/${id}/download/summary">Minutes (.md)</a>
+        <a class="btn" href="/api/jobs/${id}/download/transcript">Transcript (.txt)</a>
+        ${navigator.canShare ? `<button class="secondary" id="share">Share…</button>` : ""}
+      </div>
+      <div class="tabs"><button data-tab="summary" class="${tab === "summary" ? "on" : ""}">Minutes</button>
+        <button data-tab="transcript" class="${tab === "transcript" ? "on" : ""}">Transcript</button></div>
+      <div class="card">${tab === "summary" ? `<div class="summary">${j.summary_html || ""}</div>` : `<pre class="transcript">${esc(j.transcript || "")}</pre>`}</div>
+      ${expires}
+      <div class="actions"><button class="danger" id="del">Delete from server now</button></div>`;
+  }
+  v.innerHTML = `<div class="card"><div class="title">${esc(j.title || j.name)}</div>
+    ${j.title ? `<div class="meta">${esc(j.name)}</div>` : ""}${body}</div>`;
+
+  $("#edit")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/api/jobs/${id}`, { method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ context: $("#e-context").value, lang: $("#e-lang").value }) });
+      await api(`/api/jobs/${id}/start`, { method: "POST" });
+      toast("Started");
+    } catch (err) { toast(err.message); }
+    route();
+  });
+  $("#retry")?.addEventListener("click", async () => { try { await api(`/api/jobs/${id}/retry`, { method: "POST" }); } catch (e) { toast(e.message); } route(); });
+  $("#del")?.addEventListener("click", async () => {
+    if (!confirm("Delete this recording and its notes from the server?")) return;
+    try { await api(`/api/jobs/${id}`, { method: "DELETE" }); toast("Deleted"); location.hash = "#/"; } catch (e) { toast(e.message); }
+  });
+  v.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => meeting(id, b.dataset.tab)));
+  $("#share")?.addEventListener("click", () => shareFiles(j));
+  if (active) schedule(route, true); else clearTimeout(timer);
+}
+
+async function shareFiles(j) {
+  try {
+    const name = (j.title || j.name).replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 50);
+    const [md, txt] = await Promise.all([api(`/api/jobs/${j.id}/download/summary`), api(`/api/jobs/${j.id}/download/transcript`)]);
+    const files = [new File([md], `${name}_summary.md`, { type: "text/plain" }), new File([txt], `${name}_transcript.txt`, { type: "text/plain" })];
+    if (navigator.canShare({ files })) await navigator.share({ files, title: j.title || j.name });
+    else await navigator.share({ title: j.title || j.name, text: md });
+  } catch (e) { if (e.name !== "AbortError") toast(e.message); }
+}
+
+// ---------------- notifications ----------------
+function notifButton() {
+  const box = $("#notif");
+  if (!box || !CFG.vapid_public_key || !("PushManager" in window) || Notification.permission === "denied") return;
+  navigator.serviceWorker.ready.then(async (reg) => {
+    const sub = await reg.pushManager.getSubscription();
+    if (sub && Notification.permission === "granted") { saveSub(sub); return; }
+    box.innerHTML = `<div class="card row"><span>Get a notification when your notes are ready.</span><button id="notif-on" style="flex:0">Turn on</button></div>`;
+    $("#notif-on").addEventListener("click", async () => {
+      try {
+        if (await Notification.requestPermission() !== "granted") throw new Error("Permission not granted");
+        const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(CFG.vapid_public_key) });
+        await saveSub(s); box.innerHTML = ""; toast("Notifications on");
+      } catch (e) { toast(e.message); }
+    });
+  });
+}
+const saveSub = (s) => api("/api/push/subscribe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(s) });
+function b64(s) { const p = "=".repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, (c) => c.charCodeAt(0)); }
+
+// ---------------- router ----------------
+function route() {
+  const m = location.hash.match(/^#\/m\/(\d+)/);
+  if (m) meeting(+m[1]); else { $("#view").dataset.job = ""; home(); }
+  if (location.hash.includes("share=failed")) toast("That file couldn't be received. Is it an audio file?");
+}
+window.addEventListener("hashchange", () => { $("#view").innerHTML = ""; route(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) route(); });
+
+(async () => {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  try { CFG = await api("/api/config"); } catch (_) {}
+  route();
+})();
+</script>
+</body>
+</html>
