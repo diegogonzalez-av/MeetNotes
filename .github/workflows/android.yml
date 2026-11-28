@@ -1,0 +1,90 @@
+# Builds the MeetNotes Android app and publishes the APK as a GitHub Release.
+#
+# One-time set-up: add a repository secret called KEYSTORE_PASSWORD
+# (Settings > Secrets and variables > Actions > New repository secret) with a
+# long random password from your password manager. On the first run this
+# workflow creates the app's signing key, encrypts it with that password
+# (AES-256) and commits only the encrypted file. Every later build signs with
+# the same key, so updates install over the previous version.
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the signing password secret
+        run: |
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add the KEYSTORE_PASSWORD secret first (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          if [ ${#KEYSTORE_PASSWORD} -lt 20 ]; then
+            echo "::error::KEYSTORE_PASSWORD must be at least 20 characters."
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Create the signing key (first run only)
+        run: |
+          if [ ! -f android/signing/release.jks.enc ]; then
+            mkdir -p android/signing
+            keytool -genkeypair -keystore "$RUNNER_TEMP/new.jks" -storetype PKCS12 -alias meetnotes \
+              -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=MeetNotes" \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+              -in "$RUNNER_TEMP/new.jks" -out android/signing/release.jks.enc -pass env:KEYSTORE_PASSWORD
+            rm "$RUNNER_TEMP/new.jks"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android/signing/release.jks.enc
+            git commit -m "Add encrypted app signing key [skip ci]"
+            git push
+          fi
+
+      - name: Decrypt the signing key
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -in android/signing/release.jks.enc -out "$RUNNER_TEMP/release.jks" -pass env:KEYSTORE_PASSWORD
+          echo "MEETNOTES_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build the APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Publish a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="1.0.${{ github.run_number }}"
+          cp android/app/build/outputs/apk/release/app-release.apk "MeetNotes-$VERSION.apk"
+          gh release create "v$VERSION" "MeetNotes-$VERSION.apk" \
+            --title "MeetNotes $VERSION" --notes "Built from commit ${GITHUB_SHA::7}."
+
+      - name: Remove the decrypted key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
