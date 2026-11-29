@@ -107,8 +107,6 @@ def render_summary_md(meta: dict, summary: dict) -> str:
         f"- {h['date']}: {meta['date']:%Y-%m-%d %H:%M}",
         f"- {h['duration']}: {fmt_duration(meta['duration'])}",
         f"- {h['language']}: {h['lang_name']}",
-        f"- {h['file']}: {meta['original_name']}",
-        f"- {h['processed']}: {meta['engines']}",
         "",
     ]
     return "\n".join(out)

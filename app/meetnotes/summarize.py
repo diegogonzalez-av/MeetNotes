@@ -60,13 +60,13 @@ FINAL_PROMPT = """Below is {source}.{context}
 
 Write the meeting minutes as a JSON object with these fields:
 - "title": a short descriptive title (at most 10 words)
-- "executive_summary": one paragraph of 3 to 6 sentences
-- "key_points": list of the main points discussed
-- "decisions": list of decisions taken (empty list if none)
+- "executive_summary": 3 to 5 sentences giving the big picture: what the meeting was for, the main conclusion or outcome, and what happens next. Write it for someone who will read nothing else. No lists, no detail.
+- "key_points": the specific topics, facts, figures, names and options that were discussed, one short bullet each (at most 15 words). Use concrete details. Do NOT repeat or paraphrase sentences from the executive summary.
+- "decisions": only things that were actually agreed or decided (empty list if none). Don't repeat them in key_points.
 - "action_items": list of objects with "task", "owner" and "due"; use "" when the owner or due date is not stated
-- "open_questions": list of unresolved questions (empty list if none)
+- "open_questions": questions or issues left unresolved (empty list if none)
 
-{lang_rule} Only name an owner when the transcript makes it clear who will do the task.
+Every section must add information that is not already in another section. {lang_rule} Only name an owner when the transcript makes it clear who will do the task.
 
 {material}"""
 
