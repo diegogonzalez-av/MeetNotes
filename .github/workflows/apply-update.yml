@@ -1,5 +1,49 @@
+# Upload a file named meetnotes-update-*.zip to the root of the repository
+# (Add file > Upload files) and this workflow unpacks it over the code,
+# removes the zip, commits, and starts a new Android build when needed.
+name: Apply update
+
 on:
   push:
     branches: [main]
     paths: ["meetnotes-update*.zip"]
-  workflow_dispatch: 
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Unpack the update
+        run: |
+          shopt -s nullglob
+          zips=(meetnotes-update*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "No update zip found."; exit 0; fi
+          for z in "${zips[@]}"; do
+            # Refuse absolute paths, ".." and workflow files.
+            if unzip -Z1 "$z" | grep -qE '^/|(^|/)\.\.(/|$)|^\.github/'; then
+              echo "::error::$z contains paths that aren't allowed"; exit 1
+            fi
+            echo "Applying $z:"; unzip -Z1 "$z"
+            unzip -o -q "$z" -d .
+            git rm -q "$z"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Apply ${zips[*]}"
+          git push
+          echo "ANDROID_CHANGED=$(git diff --name-only HEAD~1 HEAD | grep -c '^android/' || true)" >> "$GITHUB_ENV"
+
+      - name: Start the Android build
+        if: env.ANDROID_CHANGED != '' && env.ANDROID_CHANGED != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run android.yml --ref main
