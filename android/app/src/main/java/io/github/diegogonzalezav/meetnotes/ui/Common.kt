@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -52,12 +54,13 @@ fun MeetNotesTheme(content: @Composable () -> Unit) {
 }
 
 /**
- * Navy band at the bottom, mirroring the top bar (64 dp plus the system
- * navigation area), so Android's white navigation buttons stay visible.
+ * Navy band exactly as tall as Android's own navigation bar (48 dp with the
+ * three buttons, thinner with gesture navigation), so the white system
+ * buttons stay visible without taking extra screen space.
  */
 @Composable
 fun NavyBottomBand() {
-    Box(Modifier.fillMaxWidth().background(Navy).navigationBarsPadding().height(64.dp))
+    Box(Modifier.fillMaxWidth().background(Navy).windowInsetsBottomHeight(WindowInsets.navigationBars))
 }
 
 // ---------- formatting ----------
