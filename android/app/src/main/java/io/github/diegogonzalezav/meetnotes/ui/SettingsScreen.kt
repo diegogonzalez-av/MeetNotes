@@ -66,6 +66,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     Scaffold(
+        bottomBar = { NavyBottomBand() },
         topBar = {
             TopAppBar(
                 title = { Text("Settings") },

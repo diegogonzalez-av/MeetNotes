@@ -2,7 +2,12 @@ package io.github.diegogonzalezav.meetnotes.ui
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -44,6 +49,15 @@ fun MeetNotesTheme(content: @Composable () -> Unit) {
         ),
         content = content,
     )
+}
+
+/**
+ * Navy band at the bottom, mirroring the top bar (64 dp plus the system
+ * navigation area), so Android's white navigation buttons stay visible.
+ */
+@Composable
+fun NavyBottomBand() {
+    Box(Modifier.fillMaxWidth().background(Navy).navigationBarsPadding().height(64.dp))
 }
 
 // ---------- formatting ----------

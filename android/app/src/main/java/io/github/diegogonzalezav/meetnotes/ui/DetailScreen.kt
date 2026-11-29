@@ -80,6 +80,7 @@ fun DetailScreen(meetingId: String, onBack: () -> Unit) {
     val audio = MeetingStore.audio(m)
 
     Scaffold(
+        bottomBar = { NavyBottomBand() },
         topBar = {
             TopAppBar(
                 title = { Text(m.displayTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis) },

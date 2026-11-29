@@ -102,6 +102,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
     }
 
     Scaffold(
+        bottomBar = { NavyBottomBand() },
         topBar = {
             TopAppBar(
                 title = { Text("MeetNotes") },
