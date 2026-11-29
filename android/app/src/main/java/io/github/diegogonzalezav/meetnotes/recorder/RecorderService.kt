@@ -64,6 +64,7 @@ class RecorderService : Service() {
         private const val ACTION_PAUSE = "pause"
         private const val ACTION_RESUME = "resume"
         private const val NOTIFICATION_ID = 1
+        const val SEND_DELAY_MS = 60_000L
 
         fun start(context: Context) = ContextCompat.startForegroundService(
             context, Intent(context, RecorderService::class.java).setAction(ACTION_START))
@@ -212,10 +213,12 @@ class RecorderService : Service() {
             error.value = "The recording was too short and wasn't kept."
             return
         }
+        // 60 seconds to add context or change the language before it's sent.
         MeetingStore.update(meeting.id) {
-            it.copy(status = Status.WAITING_UPLOAD, durationMs = duration, audioBytes = audio.length(), stage = "")
+            it.copy(status = Status.WAITING_UPLOAD, durationMs = duration, audioBytes = audio.length(),
+                stage = "", holdUntil = System.currentTimeMillis() + SEND_DELAY_MS)
         }
-        Jobs.enqueueUpload(this, meeting.id)
+        Jobs.enqueueUpload(this, meeting.id, delaySeconds = SEND_DELAY_MS / 1000)
     }
 
     override fun onDestroy() {

@@ -7,6 +7,9 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -109,90 +112,128 @@ fun HomeScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        val active = rec as? RecState.Active
+        val list = meetings.filter { it.status != Status.RECORDING }
+        Column(Modifier.padding(padding).fillMaxSize()) {
             if (Prefs.serverUrl.isBlank()) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("Connect your server", style = MaterialTheme.typography.titleMedium)
-                            Text("Add your MeetNotes server address in Settings. You can record now: " +
-                                "recordings wait on the phone until it's set.",
-                                style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(onClick = onSettings) { Text("Open Settings") }
-                        }
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Connect your server", style = MaterialTheme.typography.titleMedium)
+                        Text("Add your MeetNotes server address in Settings. You can record now: " +
+                            "recordings wait on the phone until it's set.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onSettings) { Text("Open Settings") }
                     }
                 }
             }
-            item {
-                RecorderCard(
-                    rec = rec,
-                    meeting = (rec as? RecState.Active)?.let { a -> meetings.find { it.id == a.meetingId } },
-                    onStart = startRecording,
-                )
-            }
-            val list = meetings.filter { it.status != Status.RECORDING }
-            if (list.isEmpty()) {
-                item {
-                    Text("Your meetings will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 24.dp).fillMaxWidth())
+
+            // The recorder sits in the middle of the screen. While recording it takes the whole screen.
+            Box(
+                Modifier.fillMaxWidth().weight(if (active != null) 1f else 0.58f),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (active == null) {
+                    IdleRecorder(onStart = startRecording)
+                } else {
+                    ActiveRecorder(
+                        rec = active,
+                        meeting = meetings.find { it.id == active.meetingId },
+                        onStopped = onOpen,
+                    )
                 }
             }
-            items(list, key = { it.id }) { m -> MeetingRow(m) { onOpen(m.id) } }
+
+            if (active == null) {
+                Text("Your meetings", style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp))
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(0.42f),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (list.isEmpty()) {
+                        item {
+                            Text("Your meetings will appear here.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
+                    items(list, key = { it.id }) { m -> MeetingRow(m) { onOpen(m.id) } }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun RecorderCard(rec: RecState, meeting: Meeting?, onStart: () -> Unit) {
-    val context = LocalContext.current
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            when (rec) {
-                is RecState.Idle -> {
-                    Button(
-                        onClick = onStart,
-                        shape = CircleShape,
-                        modifier = Modifier.size(120.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Danger),
-                    ) { Text("Record", style = MaterialTheme.typography.titleMedium) }
-                    Spacer(Modifier.height(10.dp))
-                    Text("Keeps recording with the screen off.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                is RecState.Active -> {
-                    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-                    LaunchedEffect(rec) {
-                        while (true) {
-                            now = SystemClock.elapsedRealtime()
-                            delay(500)
-                        }
-                    }
-                    val level by RecorderService.level.collectAsState()
-                    Text(if (rec.paused) "Paused" else "Recording", color = if (rec.paused) GoldInk else Danger,
-                        style = MaterialTheme.typography.labelLarge)
-                    Text(formatDuration(rec.elapsed(now)), fontFamily = FontFamily.Monospace, fontSize = 44.sp)
-                    LinearProgressIndicator(
-                        progress = { if (rec.paused) 0f else level },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(onClick = {
-                            if (rec.paused) RecorderService.resume(context) else RecorderService.pause(context)
-                        }) { Text(if (rec.paused) "Resume" else "Pause") }
-                        Button(onClick = { RecorderService.stop(context) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Navy)) { Text("Stop and send") }
-                    }
-                    if (meeting != null) {
-                        Spacer(Modifier.height(14.dp))
-                        MeetingOptions(meeting)
-                    }
-                }
+private fun IdleRecorder(onStart: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Button(
+            onClick = onStart,
+            shape = CircleShape,
+            modifier = Modifier.size(220.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Danger),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("●", fontSize = 44.sp, color = Color.White)
+                Text("Record", fontSize = 26.sp, color = Color.White)
             }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Keeps recording with the screen off.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ActiveRecorder(rec: RecState.Active, meeting: Meeting?, onStopped: (String) -> Unit) {
+    val context = LocalContext.current
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(rec) {
+        while (true) {
+            now = SystemClock.elapsedRealtime()
+            delay(500)
+        }
+    }
+    val level by RecorderService.level.collectAsState()
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(if (rec.paused) "Paused" else "● Recording", color = if (rec.paused) GoldInk else Danger,
+            style = MaterialTheme.typography.titleMedium)
+        Text(formatDuration(rec.elapsed(now)), fontFamily = FontFamily.Monospace, fontSize = 56.sp)
+        LinearProgressIndicator(
+            progress = { if (rec.paused) 0f else level },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+        )
+        Button(
+            onClick = {
+                RecorderService.stop(context)
+                onStopped(rec.meetingId)   // opens the meeting: 60 s to add context
+            },
+            shape = CircleShape,
+            modifier = Modifier.size(180.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Danger),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("■", fontSize = 40.sp, color = Color.White)
+                Text("Stop", fontSize = 24.sp, color = Color.White)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = {
+            if (rec.paused) RecorderService.resume(context) else RecorderService.pause(context)
+        }) { Text(if (rec.paused) "Resume" else "Pause") }
+        if (meeting != null) {
+            Spacer(Modifier.height(18.dp))
+            MeetingOptions(meeting)
         }
     }
 }

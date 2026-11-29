@@ -24,12 +24,13 @@ object Jobs {
         context: Context,
         meetingId: String,
         delayMinutes: Long = 0,
+        delaySeconds: Long = 0,
         attempt: Int = 0,
         policy: ExistingWorkPolicy = ExistingWorkPolicy.APPEND_OR_REPLACE,
     ) {
         val request = OneTimeWorkRequestBuilder<UploadWorker>()
             .setInputData(workDataOf("id" to meetingId, "attempt" to attempt))
-            .setInitialDelay(delayMinutes, TimeUnit.MINUTES)
+            .setInitialDelay(delayMinutes * 60 + delaySeconds, TimeUnit.SECONDS)
             .setConstraints(online)
             .addTag("upload")
             .build()
@@ -38,8 +39,9 @@ object Jobs {
 
     /** Try every waiting upload now (app opened, settings changed). */
     fun kickUploads(context: Context) {
+        val now = System.currentTimeMillis()
         MeetingStore.meetings.value
-            .filter { it.status == Status.WAITING_UPLOAD }
+            .filter { it.status == Status.WAITING_UPLOAD && it.holdUntil <= now }
             .forEach { enqueueUpload(context, it.id, policy = ExistingWorkPolicy.REPLACE) }
     }
 

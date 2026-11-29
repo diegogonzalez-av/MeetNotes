@@ -26,6 +26,7 @@ data class Meeting(
     val language: String = "",
     val error: String = "",
     val readyAt: Long = 0,
+    val holdUntil: Long = 0,            // don't upload before this (time to add context)
 ) {
     val clientId: String get() = "$id-$uploadRound"
 
@@ -39,7 +40,7 @@ data class Meeting(
         put("audioDeleted", audioDeleted); put("uploadRound", uploadRound)
         put("serverJobId", serverJobId ?: JSONObject.NULL); put("serverDeleted", serverDeleted)
         put("stage", stage); put("title", title); put("language", language)
-        put("error", error); put("readyAt", readyAt)
+        put("error", error); put("readyAt", readyAt); put("holdUntil", holdUntil)
     }
 
     companion object {
@@ -61,6 +62,7 @@ data class Meeting(
             language = o.str("language"),
             error = o.str("error"),
             readyAt = o.optLong("readyAt"),
+            holdUntil = o.optLong("holdUntil"),
         )
     }
 }

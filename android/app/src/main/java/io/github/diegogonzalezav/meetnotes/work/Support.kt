@@ -88,8 +88,9 @@ object Importer {
         }.getOrDefault(0L)
         MeetingStore.save(Meeting(id = id, createdAt = System.currentTimeMillis(),
             status = Status.WAITING_UPLOAD, durationMs = duration, audioFile = file.name,
-            audioBytes = file.length(), lang = Prefs.defaultLang, context = name.substringBeforeLast('.')))
-        Jobs.enqueueUpload(context, id)
+            audioBytes = file.length(), lang = Prefs.defaultLang, context = name.substringBeforeLast('.'),
+            holdUntil = System.currentTimeMillis() + 60_000))
+        Jobs.enqueueUpload(context, id, delaySeconds = 60)
         id
     }.getOrNull()
 

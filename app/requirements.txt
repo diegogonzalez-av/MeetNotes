@@ -1,4 +1,7 @@
-faster-whisper>=1.1,<2
+faster-whisper>=1.1.1,<2
+# PyAV 14 removed an option older faster-whisper releases pass to av.open()
+# ("metadata_errors"); keep a known-compatible range.
+av>=12,<14
 fastapi>=0.110,<1
 uvicorn>=0.29,<1
 python-multipart>=0.0.9

@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +56,7 @@ import io.github.diegogonzalezav.meetnotes.data.MeetingStore
 import io.github.diegogonzalezav.meetnotes.data.Status
 import io.github.diegogonzalezav.meetnotes.net.Api
 import io.github.diegogonzalezav.meetnotes.work.Jobs
+import kotlinx.coroutines.delay
 import kotlin.concurrent.thread
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,13 +114,25 @@ fun DetailScreen(meetingId: String, onBack: () -> Unit) {
             }
 
             when (m.status) {
-                Status.RECORDING -> Text("Recording in progress.")
+                Status.RECORDING -> Text("Finishing the recording…")
                 Status.WAITING_UPLOAD -> {
-                    Text(m.stage.ifBlank { "Waiting to upload." })
+                    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                    LaunchedEffect(m.holdUntil) {
+                        while (now < m.holdUntil) {
+                            delay(500)
+                            now = System.currentTimeMillis()
+                        }
+                    }
+                    val secondsLeft = ((m.holdUntil - now + 999) / 1000).coerceAtLeast(0)
+                    Text(
+                        if (secondsLeft > 0) "Sending in $secondsLeft s. Add context or choose the language first, if you like."
+                        else m.stage.ifBlank { "Waiting to upload." }
+                    )
                     MeetingOptions(m)
                     Button(onClick = {
+                        MeetingStore.update(m.id) { it.copy(holdUntil = 0) }
                         Jobs.enqueueUpload(context, m.id, policy = ExistingWorkPolicy.REPLACE)
-                    }) { Text("Upload now") }
+                    }) { Text("Send now") }
                 }
                 Status.UPLOADING -> {
                     Text("Uploading to your server…")

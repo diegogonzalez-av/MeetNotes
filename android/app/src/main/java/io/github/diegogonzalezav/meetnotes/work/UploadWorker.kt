@@ -35,6 +35,12 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val m = MeetingStore.get(id) ?: return Result.success()
         if (m.status != Status.WAITING_UPLOAD && m.status != Status.UPLOADING) return Result.success()
 
+        val holdMs = m.holdUntil - System.currentTimeMillis()
+        if (holdMs > 1000) {   // still in the "add context" window
+            Jobs.enqueueUpload(ctx, id, delaySeconds = holdMs / 1000 + 1, attempt = attempt)
+            return Result.success()
+        }
+
         val audio = MeetingStore.audio(m)
         if (audio == null) {
             MeetingStore.update(id) { it.copy(status = Status.FAILED, error = "The audio file is missing on this phone.") }
