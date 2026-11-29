@@ -1,0 +1,5 @@
+on:
+  push:
+    branches: [main]
+    paths: ["meetnotes-update*.zip"]
+  workflow_dispatch: 
