@@ -9,8 +9,5 @@ from .transcribe import _whisper
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     s = config.load()
-    if s.transcribe_backend == "local":
-        _whisper(s)
-        print(f"Whisper model {s.whisper_model} is ready.")
-    else:
-        print("Transcription uses Groq; nothing to download.")
+    _whisper(s)
+    print(f"Whisper model {s.whisper_model} is ready.")
